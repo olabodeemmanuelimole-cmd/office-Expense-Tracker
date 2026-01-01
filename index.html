@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Office Expense & Budget Tracker</title>
+    
+    <!-- PWA Metadata -->
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.json">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        /* Mobile optimization: prevent zooming on input focus */
+        @media screen and (max-width: 768px) {
+            input, select, textarea { font-size: 16px !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+    <div class="max-w-6xl mx-auto p-4 md:p-8">
+        <!-- Dashboard Header -->
+        <header class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-800">Office Financial Tracker</h1>
+                <p class="text-slate-500">LLC Operational & Tax Compliance Records</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <input type="file" id="importFile" accept=".csv" class="hidden" onchange="importData(event)">
+                <button onclick="document.getElementById('importFile').click()" class="flex-1 md:flex-none px-4 py-3 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors flex items-center justify-center">
+                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                    Import
+                </button>
+                <button onclick="exportData()" class="flex-1 md:flex-none px-4 py-3 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors flex items-center justify-center">
+                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    Export
+                </button>
+                <button onclick="openModal()" class="w-full md:w-auto px-6 py-3 text-sm font-bold text-white bg-blue-600 rounded-xl hover:bg-blue-700 shadow-lg shadow-blue-200 transition-all active:scale-95 flex items-center justify-center">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    New Entry
+                </button>
+            </div>
+        </header>
+
+        <!-- Stats Overview (Scrollable on mobile) -->
+        <div class="flex overflow-x-auto gap-4 mb-8 pb-2 custom-scrollbar md:grid md:grid-cols-4">
+            <div class="min-w-[200px] flex-shrink-0 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Income</p>
+                <p class="text-xl font-bold text-green-600" id="totalIncome">₦0.00</p>
+            </div>
+            <div class="min-w-[200px] flex-shrink-0 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Expenses</p>
+                <p class="text-xl font-bold text-red-500" id="totalExpenses">₦0.00</p>
+            </div>
+            <div class="min-w-[200px] flex-shrink-0 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Net Balance</p>
+                <p class="text-xl font-bold text-blue-600" id="netBalance">₦0.00</p>
+            </div>
+            <div class="min-w-[200px] flex-shrink-0 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Tax Provision</p>
+                <p class="text-xl font-bold text-slate-800" id="taxProvision">₦0.00</p>
+            </div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-2">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                        <h2 class="font-bold text-slate-700">Recent Transactions</h2>
+                        <select id="filterType" onchange="renderDashboard()" class="text-xs border border-slate-200 bg-white rounded-lg px-3 py-2 outline-none">
+                            <option value="all">All Transactions</option>
+                            <option value="income">Income Only</option>
+                            <option value="expense">Expenses Only</option>
+                        </select>
+                    </div>
+                    <div class="overflow-x-auto custom-scrollbar" style="max-height: 60vh;">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 text-slate-500 sticky top-0 z-10">
+                                <tr>
+                                    <th class="px-6 py-4 font-bold uppercase text-[10px]">Date</th>
+                                    <th class="px-6 py-4 font-bold uppercase text-[10px]">Description</th>
+                                    <th class="px-6 py-4 font-bold uppercase text-[10px] text-right">Amount</th>
+                                    <th class="px-6 py-4"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="transactionList" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <h2 class="font-bold text-slate-700 mb-4">Expense Breakdown</h2>
+                    <div id="categorySummary" class="space-y-4"></div>
+                </div>
+                
+                <div class="bg-slate-900 p-6 rounded-2xl shadow-xl text-white">
+                    <h3 class="font-bold mb-2 flex items-center">
+                        <svg class="w-4 h-4 mr-2 text-blue-400" fill="currentColor" viewBox="0 0 20 20"><path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+                        App Instructions
+                    </h3>
+                    <p class="text-slate-400 text-xs leading-relaxed mb-4">
+                        To use as an app: Open in Chrome, tap three dots (⋮) and select "Add to Home Screen".
+                    </p>
+                    <button onclick="exportData()" class="w-full py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors">
+                        Backup Data to Phone
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for New Entry -->
+    <div id="modal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all scale-100">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                <h2 class="text-xl font-bold text-slate-800">New Transaction</h2>
+                <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <form id="transactionForm" class="p-6 space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Type</label>
+                        <select id="type" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+                            <option value="income">Income (+)</option>
+                            <option value="expense">Expense (-)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Date</label>
+                        <input type="date" id="date" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Category</label>
+                    <select id="category" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+                        <option>Team Online Earnings</option>
+                        <option>Product Procurement (Neolife)</option>
+                        <option>Member Upkeep (Salary)</option>
+                        <option>Office Housing/Rent</option>
+                        <option>Power & Fueling</option>
+                        <option>Marketing & Review Costs</option>
+                        <option>Subscriptions (Tools/Apps)</option>
+                        <option>Director Travel/Biz Expenditure</option>
+                        <option>Member Welfare/Incentives</option>
+                        <option>Other Office Costs</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Amount (₦)</label>
+                    <input type="number" id="amount" required placeholder="0.00" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-mono text-lg font-bold">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Description</label>
+                    <input type="text" id="description" placeholder="Who or what is this for?" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white font-bold py-4 rounded-2xl mt-4 hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 active:scale-95">
+                    Add Transaction
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let transactions = JSON.parse(localStorage.getItem('officeTransactions')) || [];
+
+        function openModal() { 
+            document.getElementById('modal').classList.remove('hidden'); 
+            document.getElementById('modal').classList.add('flex');
+            document.getElementById('amount').focus();
+        }
+        function closeModal() { 
+            document.getElementById('modal').classList.add('hidden'); 
+            document.getElementById('modal').classList.remove('flex'); 
+        }
+
+        document.getElementById('transactionForm').onsubmit = (e) => {
+            e.preventDefault();
+            const newTx = {
+                id: Date.now(),
+                type: document.getElementById('type').value,
+                date: document.getElementById('date').value,
+                category: document.getElementById('category').value,
+                amount: parseFloat(document.getElementById('amount').value),
+                description: document.getElementById('description').value
+            };
+            transactions.unshift(newTx);
+            saveAndRender();
+            closeModal();
+            e.target.reset();
+            document.getElementById('date').valueAsDate = new Date();
+        };
+
+        function deleteTransaction(id) {
+            if(confirm('Delete this record?')) {
+                transactions = transactions.filter(t => t.id !== id);
+                saveAndRender();
+            }
+        }
+
+        function saveAndRender() {
+            localStorage.setItem('officeTransactions', JSON.stringify(transactions));
+            renderDashboard();
+        }
+
+        function formatCurrency(num) {
+            return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(num);
+        }
+
+        function renderDashboard() {
+            const filter = document.getElementById('filterType').value;
+            const filtered = filter === 'all' ? transactions : transactions.filter(t => t.type === filter);
+            
+            const list = document.getElementById('transactionList');
+            list.innerHTML = filtered.map(t => `
+                <tr class="hover:bg-slate-50 transition-colors group">
+                    <td class="px-6 py-4 text-slate-500 text-xs font-medium">${t.date.split('-').slice(1).reverse().join('/')}</td>
+                    <td class="px-6 py-4">
+                        <div class="text-slate-800 font-bold text-sm">${t.description || t.category}</div>
+                        <div class="text-[10px] text-slate-400 uppercase font-bold tracking-tight">${t.category}</div>
+                    </td>
+                    <td class="px-6 py-4 text-right font-mono font-bold ${t.type === 'income' ? 'text-green-600' : 'text-slate-800'}">
+                        ${t.type === 'income' ? '+' : '-'}${t.amount.toLocaleString()}
+                    </td>
+                    <td class="px-6 py-4 text-right">
+                        <button onclick="deleteTransaction(${t.id})" class="p-2 text-slate-300 hover:text-red-500">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            const income = transactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
+            const expense = transactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
+            const monthlyThreshold = 800000 / 12;
+            const estimatedTax = transactions
+                .filter(t => t.category === 'Member Upkeep (Salary)')
+                .reduce((sum, t) => sum + (Math.max(0, t.amount - monthlyThreshold) * 0.15), 0);
+
+            document.getElementById('totalIncome').innerText = formatCurrency(income);
+            document.getElementById('totalExpenses').innerText = formatCurrency(expense);
+            document.getElementById('netBalance').innerText = formatCurrency(income - expense);
+            document.getElementById('taxProvision').innerText = formatCurrency(estimatedTax);
+
+            const categories = {};
+            transactions.filter(t => t.type === 'expense').forEach(t => categories[t.category] = (categories[t.category] || 0) + t.amount);
+            document.getElementById('categorySummary').innerHTML = Object.entries(categories).sort((a,b) => b[1]-a[1]).map(([cat, amt]) => `
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-500 font-bold uppercase truncate w-32">${cat}</span>
+                        <span class="font-bold text-slate-700">${formatCurrency(amt)}</span>
+                    </div>
+                    <div class="w-full bg-slate-100 rounded-full h-1.5"><div class="bg-blue-500 h-1.5 rounded-full" style="width: ${Math.round((amt/expense)*100)||0}%"></div></div>
+                </div>
+            `).join('');
+        }
+
+        function exportData() {
+            if (!transactions.length) return;
+            const csv = "Date,Type,Category,Description,Amount\n" + transactions.map(t => `"${t.date}","${t.type}","${t.category}","${t.description}",${t.amount}`).join("\n");
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.setAttribute('href', url);
+            a.setAttribute('download', `office_financials_${new Date().toISOString().split('T')[0]}.csv`);
+            a.click();
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const rows = text.split('\n').slice(1);
+                const newTransactions = rows.filter(r => r.trim()).map(row => {
+                    const cols = row.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g).map(c => c.replace(/"/g, ''));
+                    return { id: Date.now() + Math.random(), date: cols[0], type: cols[1], category: cols[2], description: cols[3], amount: parseFloat(cols[4]) };
+                });
+                if(confirm(`Import ${newTransactions.length} records?`)) {
+                    transactions = [...newTransactions, ...transactions];
+                    saveAndRender();
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // PWA Service Worker Registration
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('service-worker.js').catch(err => console.log('SW registration failed:', err));
+            });
+        }
+
+        document.getElementById('date').valueAsDate = new Date();
+        renderDashboard();
+    </script>
+</body>
+</html>
